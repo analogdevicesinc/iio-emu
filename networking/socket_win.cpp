@@ -57,47 +57,49 @@ SocketWin::SocketWin(int fd)
 
 size_t SocketWin::getData(size_t len, char* buf)
 {
-	ssize_t ret;
-	while (true) {
-		ret = recv(m_fd, buf, static_cast<int>(len), 0);
-		if (ret <= 0) {
+	size_t total = 0;
+	while (total < len) {
+		ssize_t ret = recv(m_fd, buf + total, static_cast<int>(len - total), 0);
+		if (ret < 0) {
 			auto error = WSAGetLastError();
-			if (error == WSAEWOULDBLOCK || error == WSAETIMEDOUT) {
+			if (error == WSAEWOULDBLOCK || error == WSAETIMEDOUT || error == WSAEINTR) {
 				Logger::log(IIO_EMU_DEBUG, {"Read socket again: ", std::to_string(m_fd)});
 				continue;
 			}
-			if (ret < 0) {
-				Logger::log(IIO_EMU_ERROR, {"Socket read: ", std::to_string(error)});
-			}
+			Logger::log(IIO_EMU_ERROR, {"Socket read: ", std::to_string(error)});
+		}
+		if (ret <= 0) {
 			buf[0] = '\0';
-			len = 0;
 			closesocket(m_fd);
 			Logger::log(IIO_EMU_DEBUG, {"Close socket: ", std::to_string(m_fd)});
 			m_disconnected = true;
+			return 0;
 		}
-		break;
+		total += static_cast<size_t>(ret);
 	}
-	return len;
+	return total;
 }
 
 void SocketWin::write(const char* buf, size_t len)
 {
-	ssize_t ret;
-	while (true) {
-		ret = send(m_fd, buf, static_cast<int>(len), 0);
+	size_t total = 0;
+	while (total < len) {
+		ssize_t ret = send(m_fd, buf + total, static_cast<int>(len - total), 0);
 		if (ret < 0) {
 			auto error = WSAGetLastError();
-			if (error == WSAEWOULDBLOCK || error == WSAETIMEDOUT) {
+			if (error == WSAEWOULDBLOCK || error == WSAETIMEDOUT || error == WSAEINTR) {
 				Logger::log(IIO_EMU_DEBUG, {"Write socket again: ", std::to_string(m_fd)});
 				continue;
-			} else {
-				Logger::log(IIO_EMU_ERROR, {"Socket write: ", std::to_string(error)});
 			}
+			Logger::log(IIO_EMU_ERROR, {"Socket write: ", std::to_string(error)});
+		}
+		if (ret <= 0) {
 			closesocket(m_fd);
 			Logger::log(IIO_EMU_DEBUG, {"Close socket: ", std::to_string(m_fd)});
 			m_disconnected = true;
+			return;
 		}
-		break;
+		total += static_cast<size_t>(ret);
 	}
 }
 
