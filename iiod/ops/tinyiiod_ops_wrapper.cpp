@@ -45,8 +45,13 @@
 using namespace iio_emu;
 
 AbstractOps* g_ops;
+static size_t g_bytes_written;
 
 void iio_emu::set_ops(iio_emu::AbstractOps* ops) { g_ops = ops; }
+
+void iio_emu::reset_bytes_written() { g_bytes_written = 0; }
+
+size_t iio_emu::bytes_written() { return g_bytes_written; }
 
 ssize_t iio_emu::read(char* buf, size_t len)
 {
@@ -63,6 +68,7 @@ ssize_t iio_emu::write(const char* buf, size_t len)
 		return -ENOENT;
 	}
 	Logger::log(IIO_EMU_DEBUG, {"Tinyiiod write"});
+	g_bytes_written += len;
 	return g_ops->writeData(buf, len);
 }
 
