@@ -122,6 +122,8 @@ static char *get_attr_xml2(const struct iio_device *device, const char *attr, si
 	len = sizeof("<attribute name=\"\" />") - 1;
 	len += strnlen(attr, MAX_ATTR_NAME);
 	value = malloc(BUF_SIZE);
+	if (!value)
+		return NULL;
 	switch(type){
 	case IIO_ATTR_TYPE_DEVICE:
 		ret = iio_device_attr_read(device, attr, value, BUF_SIZE);
@@ -144,6 +146,7 @@ static char *get_attr_xml2(const struct iio_device *device, const char *attr, si
 		}
 		break;
 	default:
+		free(value);
 		return NULL;
 	}
 	len += sizeof(" value=\"\"") - 1;
@@ -151,8 +154,10 @@ static char *get_attr_xml2(const struct iio_device *device, const char *attr, si
 	*length = len; /* just the chars */
 	len++; /* room for terminating NULL */
 	str = malloc(len);
-	if (!str)
+	if (!str) {
+		free(value);
 		return NULL;
+	}
 
 	switch (type) {
 	case IIO_ATTR_TYPE_DEVICE:
@@ -166,6 +171,7 @@ static char *get_attr_xml2(const struct iio_device *device, const char *attr, si
 		break;
 	}
 
+	free(value);
 	return str;
 }
 
@@ -202,6 +208,8 @@ static char *get_attr_xml(const struct iio_channel *channel, const char *attr, s
 	}
 	len += sizeof(" value=\"\"") - 1;
 	value = malloc(BUF_SIZE);
+	if (!value)
+		return NULL;
 	ret = iio_channel_attr_read(channel, attr, value, BUF_SIZE);
 	if (ret < 0) {
 		strncpy(value, "ERROR\0", 6);
@@ -211,8 +219,10 @@ static char *get_attr_xml(const struct iio_channel *channel, const char *attr, s
 	*length = len; /* just the chars */
 	len++;         /* room for terminating NULL */
 	str = malloc(len);
-	if (!str)
+	if (!str) {
+		free(value);
 		return NULL;
+	}
 
 	if (iio_channel_attr_get_filename(channel, attr))
 		iio_snprintf(str, len, "<attribute name=\"%s\" filename=\"%s\" value=\"%s\" />",
