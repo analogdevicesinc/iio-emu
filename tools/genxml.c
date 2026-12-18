@@ -85,7 +85,8 @@ char * encode_xml_ndup(const char * input)
 {
 	char * out;
 
-	out = (char *)xmlEncodeEntitiesReentrant(NULL, (const xmlChar *)input);
+	/* escapes < > & and ", the latter being required inside attribute values */
+	out = (char *)xmlEncodeSpecialChars(NULL, (const xmlChar *)input);
 
 	return out;
 }
@@ -109,18 +110,24 @@ static const char xml_header[] = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
 				 "<!ATTLIST debug-attribute name CDATA #REQUIRED value CDATA #IMPLIED>"
 				 "<!ATTLIST buffer-attribute name CDATA #REQUIRED value CDATA #IMPLIED>"
 				 "]>";
-#define BUF_SIZE NAME_MAX
+/* A sysfs attribute value never exceeds one page (4096 bytes, including the NUL) */
+#define BUF_SIZE 4096
+/* Worst case expansion when escaping: a '"' becomes "&quot;" (6 bytes) */
+#define ESCAPED_BUF_SIZE (BUF_SIZE * 6)
 
 static char *get_attr_xml2(const struct iio_device *device, const char *attr, size_t *length, enum iio_attr_type type)
 {
 	size_t len;
 	char *str;
 	char *value;
+	char *enc;
 	ssize_t ret;
 
 	len = sizeof("<attribute name=\"\" />") - 1;
 	len += strnlen(attr, MAX_ATTR_NAME);
 	value = malloc(BUF_SIZE);
+	if (!value)
+		return NULL;
 	switch(type){
 	case IIO_ATTR_TYPE_DEVICE:
 		ret = iio_device_attr_read(device, attr, value, BUF_SIZE);
@@ -143,15 +150,24 @@ static char *get_attr_xml2(const struct iio_device *device, const char *attr, si
 		}
 		break;
 	default:
+		free(value);
 		return NULL;
 	}
+	enc = encode_xml_ndup(value);
+	free(value);
+	if (!enc)
+		return NULL;
+	value = enc;
+
 	len += sizeof(" value=\"\"") - 1;
-	len += strnlen(value, NAME_MAX);
+	len += strnlen(value, ESCAPED_BUF_SIZE);
 	*length = len; /* just the chars */
 	len++; /* room for terminating NULL */
 	str = malloc(len);
-	if (!str)
+	if (!str) {
+		free(value);
 		return NULL;
+	}
 
 	switch (type) {
 	case IIO_ATTR_TYPE_DEVICE:
@@ -165,6 +181,7 @@ static char *get_attr_xml2(const struct iio_device *device, const char *attr, si
 		break;
 	}
 
+	free(value);
 	return str;
 }
 
@@ -189,6 +206,7 @@ static char *get_attr_xml(const struct iio_channel *channel, const char *attr, s
 {
 	char *str;
 	char *value;
+	char *enc;
 	size_t len;
 	ssize_t ret;
 
@@ -201,17 +219,27 @@ static char *get_attr_xml(const struct iio_channel *channel, const char *attr, s
 	}
 	len += sizeof(" value=\"\"") - 1;
 	value = malloc(BUF_SIZE);
+	if (!value)
+		return NULL;
 	ret = iio_channel_attr_read(channel, attr, value, BUF_SIZE);
 	if (ret < 0) {
 		strncpy(value, "ERROR\0", 6);
 	}
-	len += strnlen(value, NAME_MAX);
+
+	enc = encode_xml_ndup(value);
+	free(value);
+	if (!enc)
+		return NULL;
+	value = enc;
+	len += strnlen(value, ESCAPED_BUF_SIZE);
 
 	*length = len; /* just the chars */
 	len++;         /* room for terminating NULL */
 	str = malloc(len);
-	if (!str)
+	if (!str) {
+		free(value);
 		return NULL;
+	}
 
 	if (iio_channel_attr_get_filename(channel, attr))
 		iio_snprintf(str, len, "<attribute name=\"%s\" filename=\"%s\" value=\"%s\" />",
