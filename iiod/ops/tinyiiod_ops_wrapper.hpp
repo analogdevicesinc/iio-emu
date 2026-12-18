@@ -52,6 +52,9 @@ ssize_t read(char* buf, size_t len);
 ssize_t write(const char* buf, size_t len);
 ssize_t read_line(char* buf, size_t len);
 
+void reset_bytes_written();
+size_t bytes_written();
+
 ssize_t open_instance();
 ssize_t close_instance();
 
