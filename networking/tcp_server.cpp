@@ -42,6 +42,7 @@
 #include "iiod/ops/factory_ops.hpp"
 
 #include <iiod/ops/abstract_ops.hpp>
+#include <iiod/ops/tinyiiod_ops_wrapper.hpp>
 #if !defined(_WIN32) && !defined(__CYGWIN__) && !defined(__MINGW32__)
 #include "network_unix.hpp"
 #include "socket_unix.hpp"
@@ -52,6 +53,7 @@
 #include "utils/logger.hpp"
 #include "utils/utility.hpp"
 
+#include <cerrno>
 #include <csignal>
 #include <iostream>
 #include <vector>
@@ -153,7 +155,12 @@ bool TcpServer::start(uint16_t port)
 #endif
 			Logger::log(IIO_EMU_DEBUG, {"Current socket: ", std::to_string(socket.getDescriptor())});
 			m_ops->setCurrentSocket(&socket);
-			tinyiiod_read_command(m_iiod);
+			reset_bytes_written();
+			auto cmdRet = tinyiiod_read_command(m_iiod);
+			if (cmdRet == -EINVAL && bytes_written() == 0 && !socket.disconnected()) {
+				const std::string reply = std::to_string(-EINVAL) + "\n";
+				socket.write(reply.c_str(), reply.size());
+			}
 			if (socket.disconnected()) {
 				m_ops->socketDisconnected(client);
 				networkInterface->disconnectSocket(client);
