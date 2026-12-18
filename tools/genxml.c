@@ -109,7 +109,8 @@ static const char xml_header[] = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
 				 "<!ATTLIST debug-attribute name CDATA #REQUIRED value CDATA #IMPLIED>"
 				 "<!ATTLIST buffer-attribute name CDATA #REQUIRED value CDATA #IMPLIED>"
 				 "]>";
-#define BUF_SIZE NAME_MAX
+/* A sysfs attribute value never exceeds one page (4096 bytes, including the NUL) */
+#define BUF_SIZE 4096
 
 static char *get_attr_xml2(const struct iio_device *device, const char *attr, size_t *length, enum iio_attr_type type)
 {
@@ -146,7 +147,7 @@ static char *get_attr_xml2(const struct iio_device *device, const char *attr, si
 		return NULL;
 	}
 	len += sizeof(" value=\"\"") - 1;
-	len += strnlen(value, NAME_MAX);
+	len += strnlen(value, BUF_SIZE);
 	*length = len; /* just the chars */
 	len++; /* room for terminating NULL */
 	str = malloc(len);
@@ -205,7 +206,7 @@ static char *get_attr_xml(const struct iio_channel *channel, const char *attr, s
 	if (ret < 0) {
 		strncpy(value, "ERROR\0", 6);
 	}
-	len += strnlen(value, NAME_MAX);
+	len += strnlen(value, BUF_SIZE);
 
 	*length = len; /* just the chars */
 	len++;         /* room for terminating NULL */
